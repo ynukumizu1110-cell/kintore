@@ -1,290 +1,256 @@
 <!DOCTYPE html>
 <html lang="ja" class="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>筋トレ記録 | WORKOUT LOG</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter & Noto Sans JP -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
-                    },
-                    colors: {
-                        brand: {
-                            400: '#34d399',
-                            500: '#10b981', // Emerald 500
-                            600: '#059669',
-                        },
-                        darkbg: '#0b1120',
-                        darkcard: '#151f32',
-                        darkinput: '#22304a',
-                    }
-                }
-            }
-        }
-    </script>
-    <style>
-        /* Hide scrollbars on horizontal chip bar while keeping smooth scroll */
-        .no-scrollbar::-webkit-scrollbar {
-            display: none;
-        }
-        .no-scrollbar {
-            -ms-overflow-style: none;
-            scrollbar-width: none;
-        }
-        /* Remove native numeric spin buttons for cleaner mobile gym UI */
-        input[type=number]::-webkit-inner-spin-button,
-        input[type=number]::-webkit-outer-spin-button {
-            -webkit-appearance: none;
-            margin: 0;
-        }
-        input[type=number] {
-            -moz-appearance: textfield;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>筋トレ記録 | WORKOUT LOG</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script>
+tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+fontFamily: {
+sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+},
+colors: {
+brand: {
+400: '#34d399',
+500: '#10b981', // Emerald 500
+600: '#059669',
+},
+darkbg: '#0b1120',
+darkcard: '#151f32',
+darkinput: '#22304a',
+}
+}
+}
+}
+</script>
+<style>
+/* Hide scrollbars on horizontal chip bar while keeping smooth scroll */
+.no-scrollbar::-webkit-scrollbar {
+display: none;
+}
+.no-scrollbar {
+-ms-overflow-style: none;
+scrollbar-width: none;
+}
+/* Remove native numeric spin buttons for cleaner mobile gym UI */
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button {
+-webkit-appearance: none;
+margin: 0;
+}
+input[type=number] {
+-moz-appearance: textfield;
+}
+</style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-darkbg dark:text-slate-100 min-h-screen transition-colors duration-200 pb-28">
-
-    <!-- Toast notification container (replaces alert) -->
-    <div id="toast-container" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-11/12 max-w-md pointer-events-none flex flex-col gap-2"></div>
-
-    <!-- Confirmation modal (replaces confirm) -->
-    <div id="confirm-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-white dark:bg-darkcard rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700">
-            <h3 id="modal-title" class="text-lg font-bold mb-2">確認</h3>
-            <p id="modal-message" class="text-sm text-slate-600 dark:text-slate-300 mb-6">この操作を実行しますか？</p>
-            <div class="flex justify-end gap-3">
-                <button id="modal-cancel" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 transition">
-                    キャンセル
-                </button>
-                <button id="modal-confirm" type="button" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-rose-600 text-white hover:bg-rose-700 transition">
-                    実行する
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Top Header -->
-    <header class="sticky top-0 z-30 bg-white/85 dark:bg-darkbg/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-        <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 flex items-center justify-center text-white shadow-lg shadow-brand-500/20">
-                    <i class="fa-solid fa-dumbbell text-base"></i>
-                </div>
-                <div>
-                    <h1 class="font-extrabold text-base sm:text-lg tracking-tight leading-none">筋トレ記録</h1>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-                        今日: <span id="header-today-vol" class="text-brand-500 font-bold">0</span> kg / 累計 <span id="header-total-days" class="font-bold">0</span>日
-                    </p>
-                </div>
-            </div>
-
-            <div class="flex items-center gap-2">
-                <button id="toggle-tools-btn" type="button" class="p-2.5 rounded-xl bg-slate-100 dark:bg-darkcard text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="データ管理・入出力">
-                    <i class="fa-solid fa-arrow-right-arrow-left"></i>
-                </button>
-                <button id="theme-toggle" type="button" class="p-2.5 rounded-xl bg-slate-100 dark:bg-darkcard text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="テーマ切替">
-                    <i id="theme-icon" class="fa-solid fa-sun"></i>
-                </button>
-            </div>
-        </div>
-
-        <!-- Backup / Export / Import / Reset Panel -->
-        <div id="tools-panel" class="hidden border-t border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-900/95 px-4 py-3">
-            <div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">バックアップ:</span>
-                <div class="flex flex-wrap gap-2">
-                    <button id="export-txt-btn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
-                        <i class="fa-solid fa-file-lines"></i> テキスト出力
-                    </button>
-                    <button id="export-csv-btn" type="button" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
-                        <i class="fa-solid fa-file-csv"></i> CSV出力
-                    </button>
-                    <button id="export-json-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold flex items-center gap-1.5 transition">
-                        <i class="fa-solid fa-download"></i> JSON出力
-                    </button>
-                    <label class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition">
-                        <i class="fa-solid fa-upload"></i> JSON読込
-                        <input type="file" id="import-json-input" accept=".json,application/json" class="hidden">
-                    </label>
-                    <button id="clear-all-btn" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 transition">
-                        <i class="fa-solid fa-trash-can"></i> 全削除
-                    </button>
-                </div>
-            </div>
-        </div>
-    </header>
-
-    <!-- Main Container -->
-    <main class="max-w-2xl mx-auto px-3 sm:px-4 pt-4 space-y-6">
-
-        <!-- Step-by-Step Workout Input Card -->
-        <section class="bg-white dark:bg-darkcard rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 dark:border-slate-800">
-            <form id="workout-form" class="space-y-5">
-
-                <!-- Date Field (Automatically set to today's date YYYY-MM-DD) -->
-                <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                    <div class="flex items-center gap-2 flex-1">
-                        <i class="fa-regular fa-calendar text-brand-500 text-base"></i>
-                        <input type="date" id="input-date" required
-                            class="w-full max-w-[175px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 outline-none text-sm font-bold transition">
-                        <button type="button" id="today-date-btn"
-                            class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-darkinput hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 transition shrink-0">
-                            今日
-                        </button>
-                    </div>
-                    <button type="button" id="reset-form-btn"
-                        class="px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition shrink-0">
-                        <i class="fa-solid fa-rotate-left mr-1"></i>クリア
-                    </button>
-                </div>
-
-                <!-- STEP 1: Method Selector (単発 / スーパー / ジャイアント) -->
-                <div>
-                    <div class="flex items-center justify-between mb-2">
-                        <label class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                            <span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">1</span>
-                            方式を選択
-                        </label>
-                        <span id="mode-helper-text" class="text-[11px] text-slate-400 font-medium">レップ欄 1枠（単発）</span>
-                    </div>
-                    <div class="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-700/70" id="mode-selector">
-                        <button type="button" data-mode="single"
-                            class="mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition bg-white dark:bg-darkcard text-brand-600 dark:text-brand-400 shadow-sm">
-                            単発
-                        </button>
-                        <button type="button" data-mode="superset"
-                            class="mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
-                            スーパー
-                        </button>
-                        <button type="button" data-mode="giant"
-                            class="mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
-                            ジャイアント
-                        </button>
-                    </div>
-                </div>
-
-                <!-- STEP 2: Exercise Name ('トレ名') with History Chip Bar ABOVE Input -->
-                <div>
-                    <div class="flex items-center justify-between mb-2">
-                        <label for="input-exercise" class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                            <span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">2</span>
-                            トレ名 <span class="text-brand-500">*</span>
-                        </label>
-                        <!-- Quick button to apply previous record's set count, weights, and reps -->
-                        <button type="button" id="apply-last-session-btn"
-                            class="hidden px-2.5 py-1 rounded-lg bg-brand-500/15 hover:bg-brand-500/25 text-brand-600 dark:text-brand-400 text-[11px] font-bold transition flex items-center gap-1">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i>
-                            <span>前回値を反映</span>
-                        </button>
-                    </div>
-
-                    <!-- Horizontal history chip bar placed ABOVE the input field -->
-                    <div class="mb-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60">
-                        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="history-chips">
-                            <!-- Populated by JavaScript -->
-                        </div>
-                    </div>
-
-                    <datalist id="exercise-datalist"></datalist>
-
-                    <div class="relative">
-                        <input type="text" id="input-exercise" list="exercise-datalist" placeholder="トレ名を入力 または 上の履歴をタップ" autocomplete="off"
-                            class="w-full pl-3.5 pr-10 py-3 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-800 outline-none text-sm sm:text-base font-bold placeholder:font-normal placeholder:text-slate-400 transition">
-                        <button type="button" id="clear-exercise-btn" title="トレ名をクリア"
-                            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-300/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs hover:bg-slate-400/70 transition">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- STEP 3: Number of Sets ('セット数') -->
-                <div>
-                    <div class="flex items-center justify-between mb-2">
-                        <label for="input-set-count" class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                            <span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">3</span>
-                            セット数
-                        </label>
-                        <!-- Quick preset buttons (1-5) -->
-                        <div class="flex items-center gap-1" id="set-count-presets">
-                            <button type="button" data-count="1" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">1</button>
-                            <button type="button" data-count="2" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">2</button>
-                            <button type="button" data-count="3" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">3</button>
-                            <button type="button" data-count="4" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">4</button>
-                            <button type="button" data-count="5" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">5</button>
-                        </div>
-                    </div>
-
-                    <!-- Stepper (- / numeric input / +) -->
-                    <div class="flex items-center gap-2">
-                        <button type="button" id="decrease-sets-btn"
-                            class="w-12 h-11 rounded-xl bg-slate-100 dark:bg-darkinput hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-700 dark:text-slate-200 font-extrabold text-lg flex items-center justify-center transition">
-                            <i class="fa-solid fa-minus text-xs"></i>
-                        </button>
-                        <div class="relative flex-1">
-                            <input type="number" id="input-set-count" min="1" max="20" value="" placeholder="セット数を入力" inputmode="numeric"
-                                class="w-full h-11 px-3 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 outline-none text-center text-base font-extrabold placeholder:text-xs placeholder:font-medium placeholder:text-slate-400 transition">
-                            <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">セット</span>
-                        </div>
-                        <button type="button" id="increase-sets-btn"
-                            class="w-12 h-11 rounded-xl bg-slate-100 dark:bg-darkinput hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-700 dark:text-slate-200 font-extrabold text-lg flex items-center justify-center transition">
-                            <i class="fa-solid fa-plus text-xs"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- STEP 4: Per-Set Rows ('セット1', 'セット2', ...) -->
-                <div>
-                    <div class="flex items-center justify-between mb-2">
-                        <label class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                            <span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">4</span>
-                            各セットの重量・レップ <span class="text-[10px] font-normal text-slate-400">(任意)</span>
-                        </label>
-                        <span class="text-[11px] font-bold text-brand-600 dark:text-brand-400">
-                            総負荷量: <span id="live-volume">0</span> kg
-                        </span>
-                    </div>
-
-                    <!-- Previous record of the selected exercise -->
-                    <div id="prev-record" class="hidden mb-2 p-3 rounded-xl bg-brand-500/10 text-xs font-bold whitespace-pre-line"></div>
-
-                    <!-- Dynamic set rows container -->
-                    <div id="sets-rows-container" class="space-y-2.5">
-                        <!-- Populated by JavaScript when setCount > 0 -->
-                    </div>
-
-                    <!-- Quick button to add another set row -->
-                    <button type="button" id="append-set-row-btn"
-                        class="mt-2.5 w-full py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-brand-500 flex items-center justify-center gap-1.5 transition">
-                        <i class="fa-solid fa-plus"></i> セットを追加
-                    </button>
-                </div>
-
-                <!-- Optional Memo Input -->
-                <div>
-                    <input type="text" id="input-memo" placeholder="メモ（任意: フォーム意識、インターバルなど）"
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-800 outline-none text-xs sm:text-sm placeholder:text-slate-400 transition">
-                </div>
-
-                <!-- Save / Record Button ('記録を追加') -->
-                <button type="submit"
-                    class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 active:scale-[0.99] text-white font-extrabold text-base shadow-lg shadow-brand-500/25 flex items-center justify-center gap-2 transition">
-                    <i class="fa-solid fa-check-circle"></i>
-                    <span>記録を追加</span>
-                </button>
-            </form>
-        </section>
-
-        <!-- Workout Logs Section -->
-        <section
+<div id="toast-container" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-11/12 max-w-md pointer-events-none flex flex-col gap-2"></div>
+<div id="confirm-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+<div class="bg-white dark:bg-darkcard rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700">
+<h3 id="modal-title" class="text-lg font-bold mb-2">確認</h3>
+<p id="modal-message" class="text-sm text-slate-600 dark:text-slate-300 mb-6">この操作を実行しますか？</p>
+<div class="flex justify-end gap-3">
+<button id="modal-cancel" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 transition">
+キャンセル
+</button>
+<button id="modal-confirm" type="button" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-rose-600 text-white hover:bg-rose-700 transition">
+実行する
+</button>
+</div>
+</div>
+</div>
+<header class="sticky top-0 z-30 bg-white/85 dark:bg-darkbg/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+<div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 flex items-center justify-center text-white shadow-lg shadow-brand-500/20">
+<i class="fa-solid fa-dumbbell text-base"></i>
+</div>
+<div>
+<h1 class="font-extrabold text-base sm:text-lg tracking-tight leading-none">筋トレ記録</h1>
+<p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+今日: <span id="header-today-vol" class="text-brand-500 font-bold">0</span> kg / 累計 <span id="header-total-days" class="font-bold">0</span>日
+</p>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<button id="toggle-tools-btn" type="button" class="p-2.5 rounded-xl bg-slate-100 dark:bg-darkcard text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="データ管理・入出力">
+<i class="fa-solid fa-arrow-right-arrow-left"></i>
+</button>
+<button id="theme-toggle" type="button" class="p-2.5 rounded-xl bg-slate-100 dark:bg-darkcard text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="テーマ切替">
+<i id="theme-icon" class="fa-solid fa-sun"></i>
+</button>
+</div>
+</div>
+<div id="tools-panel" class="hidden border-t border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-900/95 px-4 py-3">
+<div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
+<span class="text-xs font-semibold text-slate-500 dark:text-slate-400">バックアップ:</span>
+<div class="flex flex-wrap gap-2">
+<button id="export-txt-btn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+<i class="fa-solid fa-file-lines"></i> テキスト出力
+</button>
+<button id="export-csv-btn" type="button" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+<i class="fa-solid fa-file-csv"></i> CSV出力
+</button>
+<button id="export-json-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold flex items-center gap-1.5 transition">
+<i class="fa-solid fa-download"></i> JSON出力
+</button>
+<label class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition">
+<i class="fa-solid fa-upload"></i> JSON読込
+<input type="file" id="import-json-input" accept=".json,application/json" class="hidden">
+</label>
+<button id="clear-all-btn" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 transition">
+<i class="fa-solid fa-trash-can"></i> 全削除
+</button>
+</div>
+</div>
+</div>
+</header>
+<main class="max-w-2xl mx-auto px-3 sm:px-4 pt-4 space-y-6">
+<section class="bg-white dark:bg-darkcard rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 dark:border-slate-800">
+<form id="workout-form" class="space-y-5">
+<div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+<div class="flex items-center gap-2 flex-1">
+<i class="fa-regular fa-calendar text-brand-500 text-base"></i>
+<input type="date" id="input-date" required
+class="w-full max-w-[175px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 outline-none text-sm font-bold transition">
+<button type="button" id="today-date-btn"
+class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-darkinput hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 transition shrink-0">
+今日
+</button>
+</div>
+<button type="button" id="reset-form-btn"
+class="px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition shrink-0">
+<i class="fa-solid fa-rotate-left mr-1"></i>クリア
+</button>
+</div>
+<div>
+<div class="flex items-center justify-between mb-2">
+<label class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+<span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">1</span>
+方式を選択
+</label>
+<span id="mode-helper-text" class="text-[11px] text-slate-400 font-medium">レップ欄 1枠（単発）</span>
+</div>
+<div class="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-700/70" id="mode-selector">
+<button type="button" data-mode="single"
+class="mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition bg-white dark:bg-darkcard text-brand-600 dark:text-brand-400 shadow-sm">
+単発
+</button>
+<button type="button" data-mode="superset"
+class="mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
+スーパー
+</button>
+<button type="button" data-mode="giant"
+class="mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
+ジャイアント
+</button>
+</div>
+</div>
+<div>
+<div class="flex items-center justify-between mb-2">
+<label for="input-exercise" class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+<span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">2</span>
+トレ名 <span class="text-brand-500">*</span>
+</label>
+<button type="button" id="apply-last-session-btn"
+class="hidden px-2.5 py-1 rounded-lg bg-brand-500/15 hover:bg-brand-500/25 text-brand-600 dark:text-brand-400 text-[11px] font-bold transition flex items-center gap-1">
+<i class="fa-solid fa-wand-magic-sparkles"></i>
+<span>前回値を反映</span>
+</button>
+</div>
+<div class="mb-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60">
+<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="history-chips">
+</div>
+</div>
+<datalist id="exercise-datalist"></datalist>
+<div class="relative">
+<input type="text" id="input-exercise" list="exercise-datalist" placeholder="トレ名を入力 または 上の履歴をタップ" autocomplete="off"
+class="w-full pl-3.5 pr-10 py-3 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-800 outline-none text-sm sm:text-base font-bold placeholder:font-normal placeholder:text-slate-400 transition">
+<button type="button" id="clear-exercise-btn" title="トレ名をクリア"
+class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-300/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs hover:bg-slate-400/70 transition">
+<i class="fa-solid fa-xmark"></i>
+</button>
+</div>
+</div>
+<div>
+<div class="flex items-center justify-between mb-2">
+<label for="input-set-count" class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+<span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">3</span>
+セット数
+</label>
+<div class="flex items-center gap-1" id="set-count-presets">
+<button type="button" data-count="1" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">1</button>
+<button type="button" data-count="2" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">2</button>
+<button type="button" data-count="3" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">3</button>
+<button type="button" data-count="4" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">4</button>
+<button type="button" data-count="5" class="preset-set-btn w-7 h-7 rounded-lg text-xs font-bold bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-brand-500/20 transition">5</button>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<button type="button" id="decrease-sets-btn"
+class="w-12 h-11 rounded-xl bg-slate-100 dark:bg-darkinput hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-700 dark:text-slate-200 font-extrabold text-lg flex items-center justify-center transition">
+<i class="fa-solid fa-minus text-xs"></i>
+</button>
+<div class="relative flex-1">
+<input type="number" id="input-set-count" min="1" max="20" value="" placeholder="セット数を入力" inputmode="numeric"
+class="w-full h-11 px-3 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 outline-none text-center text-base font-extrabold placeholder:text-xs placeholder:font-medium placeholder:text-slate-400 transition">
+<span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">セット</span>
+</div>
+<button type="button" id="increase-sets-btn"
+class="w-12 h-11 rounded-xl bg-slate-100 dark:bg-darkinput hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-700 dark:text-slate-200 font-extrabold text-lg flex items-center justify-center transition">
+<i class="fa-solid fa-plus text-xs"></i>
+</button>
+</div>
+</div>
+<div>
+<div class="flex items-center justify-between mb-2">
+<label class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+<span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">4</span>
+各セットの重量・レップ <span class="text-[10px] font-normal text-slate-400">(任意)</span>
+</label>
+<span class="text-[11px] font-bold text-brand-600 dark:text-brand-400">
+総負荷量: <span id="live-volume">0</span> kg
+</span>
+</div>
+<div id="prev-record" class="hidden mb-2 p-3 rounded-xl bg-brand-500/10 text-xs font-bold whitespace-pre-line"></div>
+<div id="sets-rows-container" class="space-y-2.5">
+</div>
+<button type="button" id="append-set-row-btn"
+class="mt-2.5 w-full py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-brand-500 flex items-center justify-center gap-1.5 transition">
+<i class="fa-solid fa-plus"></i> セットを追加
+</button>
+</div>
+<div>
+<input type="text" id="input-memo" placeholder="メモ（任意: フォーム意識、インターバルなど）"
+class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-800 outline-none text-xs sm:text-sm placeholder:text-slate-400 transition">
+</div>
+<button type="submit"
+class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 active:scale-[0.99] text-white font-extrabold text-base shadow-lg shadow-brand-500/25 flex items-center justify-center gap-2 transition">
+<i class="fa-solid fa-check-circle"></i>
+<span>記録を追加</span>
+</button>
+</form>
+</section>
+<section class="space-y-3.5">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<h2 class="text-base font-extrabold flex items-center gap-2">
+<span class="w-2 h-5 rounded-full bg-indigo-500 inline-block"></span>
+トレーニング履歴
+<span id="total-records-badge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0件</span>
+</div>
+<input type="search" id="search-input" placeholder="トレ名・メモ・日付で検索"
+class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-800 focus:border-brand-500 outline-none text-sm">
+<div id="logs-container" class="space-y-4"></div>
+</section>
+</main>
+<script src="app.js?v=3"></script>
+</body>
+</html>
