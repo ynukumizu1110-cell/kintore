@@ -1,211 +1,381 @@
-<!DOCTYPE html>
-<html lang="ja" class="dark">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>筋トレ記録 | WORKOUT LOG</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<script>
-tailwind.config = {
-darkMode: 'class',
-theme: {
-extend: {
-fontFamily: {
-sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
-},
-colors: {
-brand: {
-400: '#34d399',
-500: '#10b981', // Emerald 500
-600: '#059669',
-},
-darkbg: '#0b1120',
-darkcard: '#151f32',
-darkinput: '#22304a',
+(() => {
+const KEY = 'workout-log-v1';
+const MODES = {
+single:   { label: '単発', slots: 1 },
+superset: { label: 'スーパー', slots: 2 },
+giant:    { label: 'ジャイアント', slots: 3 },
+};
+const MAX_SETS = 20;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {
+const n = document.createElement(tag);
+if (cls) n.className = cls;
+if (text !== undefined) n.textContent = text;
+return n;
+};
+const today = () => {
+const d = new Date();
+return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const num = v => {
+if (v === '' || v === null || v === undefined) return '';
+const n = Number(v);
+return Number.isFinite(n) && n >= 0 ? n : '';
+};
+const volume = sets => Math.round(sets.reduce((sum, s) =>
+sum + s.weights.reduce((a, w, i) => a + (Number(w) || 0) * (Number(s.reps[i]) || 0), 0), 0) * 100) / 100;
+// 保存データや読込ファイルを安全な形にそろえる
+function normalize(r) {
+if (!r || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return null;
+const mode = Object.hasOwn(MODES, r.mode) ? r.mode : 'single';
+const slots = Array.from({ length: MODES[mode].slots }, (_, i) => i);
+// 旧形式（トレ名と重量が1つ）はトレ1に引き継ぐ
+const list = Array.isArray(r.exercises) ? r.exercises : [r.exercise];
+const exercises = slots.map(i => String(list[i] || '').trim());
+if (!exercises[0]) return null;
+const sets = (Array.isArray(r.sets) ? r.sets : []).slice(0, MAX_SETS).map(s => ({
+weights: slots.map(i => num(Array.isArray(s?.weights) ? s.weights[i] : (i === 0 ? s?.weight : ''))),
+reps: slots.map(i => num(s?.reps?.[i])),
+}));
+return { id: String(r.id || newId()), date: r.date, mode, exercises, sets,
+memo: String(r.memo || ''), createdAt: Number(r.createdAt) || Date.now() };
 }
+let records = [];
+try { records = (JSON.parse(localStorage.getItem(KEY)) || []).map(normalize).filter(Boolean); }
+catch (e) { setTimeout(() => toast('保存データを読み込めませんでした', true), 0); }
+let mode = 'single';
+let rows = [];
+let names = ['', '', ''];
+let target = 0; // 履歴タップの入力先
+let editingId = null;
+let autoRows = false; // セット欄を前回の記録から自動で作ったか
+function save(next) {
+try { localStorage.setItem(KEY, JSON.stringify(next)); }
+catch (e) { toast('保存に失敗しました（ブラウザの容量・設定を確認）', true); return false; }
+records = next;
+return true;
 }
+function toast(message, isError) {
+const t = el('div', 'px-4 py-3 rounded-xl text-sm font-bold text-white shadow-lg ' +
+(isError ? 'bg-rose-600' : 'bg-brand-600'), message);
+$('toast-container').appendChild(t);
+setTimeout(() => t.remove(), 2800);
 }
+let onConfirm = null;
+function ask(title, message, action) {
+$('modal-title').textContent = title;
+$('modal-message').textContent = message;
+onConfirm = action;
+$('confirm-modal').classList.remove('hidden');
 }
-</script>
-<style>
-/* Hide scrollbars on horizontal chip bar while keeping smooth scroll */
-.no-scrollbar::-webkit-scrollbar {
-display: none;
+const closeModal = () => { $('confirm-modal').classList.add('hidden'); onConfirm = null; };
+$('modal-cancel').onclick = closeModal;
+$('modal-confirm').onclick = () => { const f = onConfirm; closeModal(); if (f) f(); };
+// ---------- 入力フォーム ----------
+const blankRow = () => ({ weights: ['', '', ''], reps: ['', '', ''], auto: [false, false, false] });
+const slotList = () => Array.from({ length: MODES[mode].slots }, (_, i) => i);
+const currentSets = () => rows.map(r => ({
+weights: slotList().map(i => num(r.weights[i])), reps: slotList().map(i => num(r.reps[i])) }));
+const updateVolume = () => { $('live-volume').textContent = volume(currentSets()).toLocaleString(); };
+const newest = list => [...list].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+// 同じトレ名の直近の記録（どの方式・何番目でも対象）
+function previous(slot) {
+const name = names[slot].trim();
+if (!name || editingId) return null;
+for (const r of newest(records)) {
+const k = r.exercises.indexOf(name);
+if (k >= 0) return { date: r.date, sets: r.sets.map(x => ({ weight: x.weights[k], reps: x.reps[k] })) };
 }
-.no-scrollbar {
--ms-overflow-style: none;
-scrollbar-width: none;
+return null;
 }
-/* Remove native numeric spin buttons for cleaner mobile gym UI */
-input[type=number]::-webkit-inner-spin-button,
-input[type=number]::-webkit-outer-spin-button {
--webkit-appearance: none;
-margin: 0;
+function fillWeights() {
+slotList().forEach(i => {
+const prev = previous(i);
+rows.forEach((r, n) => {
+const w = prev?.sets[n]?.weight;
+if (r.weights[i] === '' && w !== undefined && w !== '') { r.weights[i] = w; r.auto[i] = true; }
+});
+});
 }
-input[type=number] {
--moz-appearance: textfield;
+const untouched = r => r.weights.every((w, i) => w === '' || r.auto[i]) && r.reps.every(x => x === '');
+let manualCount = false;
+function applyPrevious(slot) {
+if (editingId) return;
+rows.forEach(r => { if (r.auto[slot]) { r.weights[slot] = ''; r.auto[slot] = false; } });
+if (!manualCount && rows.every(untouched)) {
+const count = Math.max(1, ...slotList().map(i => previous(i)?.sets.length || 0));
+while (rows.length < count) rows.push(blankRow());
+rows.length = count;
 }
-</style>
-</head>
-<body class="bg-slate-100 text-slate-900 dark:bg-darkbg dark:text-slate-100 min-h-screen transition-colors duration-200 pb-28">
-<div id="toast-container" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-11/12 max-w-md pointer-events-none flex flex-col gap-2"></div>
-<div id="confirm-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-<div class="bg-white dark:bg-darkcard rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700">
-<h3 id="modal-title" class="text-lg font-bold mb-2">確認</h3>
-<p id="modal-message" class="text-sm text-slate-600 dark:text-slate-300 mb-6">この操作を実行しますか？</p>
-<div class="flex justify-end gap-3">
-<button id="modal-cancel" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 transition">
-キャンセル
-</button>
-<button id="modal-confirm" type="button" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-rose-600 text-white hover:bg-rose-700 transition">
-実行する
-</button>
-</div>
-</div>
-</div>
-<header class="sticky top-0 z-30 bg-white/85 dark:bg-darkbg/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-<div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
-<div class="flex items-center gap-2.5">
-<div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 flex items-center justify-center text-white shadow-lg shadow-brand-500/20">
-<i class="fa-solid fa-dumbbell text-base"></i>
-</div>
-<div>
-<h1 class="font-extrabold text-base sm:text-lg tracking-tight leading-none">筋トレ記録</h1>
-<p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-今日: <span id="header-today-vol" class="text-brand-500 font-bold">0</span> kg / 累計 <span id="header-total-days" class="font-bold">0</span>日
-</p>
-</div>
-</div>
-<div class="flex items-center gap-2">
-<button id="toggle-tools-btn" type="button" class="p-2.5 rounded-xl bg-slate-100 dark:bg-darkcard text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="データ管理・入出力">
-<i class="fa-solid fa-arrow-right-arrow-left"></i>
-</button>
-<button id="theme-toggle" type="button" class="p-2.5 rounded-xl bg-slate-100 dark:bg-darkcard text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="テーマ切替">
-<i id="theme-icon" class="fa-solid fa-sun"></i>
-</button>
-</div>
-</div>
-<div id="tools-panel" class="hidden border-t border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-900/95 px-4 py-3">
-<div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
-<span class="text-xs font-semibold text-slate-500 dark:text-slate-400">バックアップ:</span>
-<div class="flex flex-wrap gap-2">
-<button id="export-txt-btn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
-<i class="fa-solid fa-file-lines"></i> テキスト出力
-</button>
-<button id="export-csv-btn" type="button" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
-<i class="fa-solid fa-file-csv"></i> CSV出力
-</button>
-<button id="export-json-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold flex items-center gap-1.5 transition">
-<i class="fa-solid fa-download"></i> JSON出力
-</button>
-<label class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition">
-<i class="fa-solid fa-upload"></i> JSON読込
-<input type="file" id="import-json-input" accept=".json,application/json" class="hidden">
-</label>
-<button id="clear-all-btn" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 transition">
-<i class="fa-solid fa-trash-can"></i> 全削除
-</button>
-</div>
-</div>
-</div>
-</header>
-<main class="max-w-2xl mx-auto px-3 sm:px-4 pt-4 space-y-6">
-<section class="bg-white dark:bg-darkcard rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 dark:border-slate-800">
-<form id="workout-form" class="space-y-5">
-<div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-<div class="flex items-center gap-2 flex-1">
-<i class="fa-regular fa-calendar text-brand-500 text-base"></i>
-<input type="date" id="input-date" required
-class="w-full max-w-[175px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 outline-none text-sm font-bold transition">
-<button type="button" id="today-date-btn"
-class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-darkinput hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 transition shrink-0">
-今日
-</button>
-</div>
-<button type="button" id="reset-form-btn"
-class="px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition shrink-0">
-<i class="fa-solid fa-rotate-left mr-1"></i>クリア
-</button>
-</div>
-<div>
-<div class="flex items-center justify-between mb-2">
-<label class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-<span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">1</span>
-方式を選択
-</label>
-<span id="mode-helper-text" class="text-[11px] text-slate-400 font-medium">レップ欄 1枠（単発）</span>
-</div>
-<div class="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-700/70" id="mode-selector">
-<button type="button" data-mode="single"
-class="mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition bg-white dark:bg-darkcard text-brand-600 dark:text-brand-400 shadow-sm">
-単発
-</button>
-<button type="button" data-mode="superset"
-class="mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
-スーパー
-</button>
-<button type="button" data-mode="giant"
-class="mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
-ジャイアント
-</button>
-</div>
-</div>
-<div>
-<div class="mb-2 text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-<span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] inline-flex items-center justify-center">2</span>
-トレ名 <span class="text-brand-500">*</span>
-</div>
-<div class="mb-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60">
-<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="history-chips"></div>
-</div>
-<datalist id="exercise-datalist"></datalist>
-<div id="exercise-inputs" class="space-y-2"></div>
-</div>
-<div>
-<div class="flex items-center justify-between mb-2">
-<label class="text-xs font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-<span class="w-5 h-5 rounded-full bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[11px] font-extrabold inline-flex items-center justify-center">3</span>
-各セットの重量・レップ <span class="text-[10px] font-normal text-slate-400">(任意)</span>
-</label>
-<span class="text-[11px] font-bold text-brand-600 dark:text-brand-400">
-総負荷量: <span id="live-volume">0</span> kg
-</span>
-</div>
-<div id="prev-record" class="hidden mb-2 p-3 rounded-xl bg-brand-500/10 text-xs font-bold whitespace-pre-line"></div>
-<div id="sets-rows-container" class="space-y-2.5">
-</div>
-<button type="button" id="append-set-row-btn"
-class="mt-2.5 w-full py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-brand-500 flex items-center justify-center gap-1.5 transition">
-<i class="fa-solid fa-plus"></i> セットを追加
-</button>
-</div>
-<div>
-<input type="text" id="input-memo" placeholder="メモ（任意: フォーム意識、インターバルなど）"
-class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-800 outline-none text-xs sm:text-sm placeholder:text-slate-400 transition">
-</div>
-<button type="submit"
-class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 active:scale-[0.99] text-white font-extrabold text-base shadow-lg shadow-brand-500/25 flex items-center justify-center gap-2 transition">
-<i class="fa-solid fa-check-circle"></i>
-<span>記録を追加</span>
-</button>
-</form>
-</section>
-<section class="space-y-3.5">
-<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-<h2 class="text-base font-extrabold flex items-center gap-2">
-<span class="w-2 h-5 rounded-full bg-indigo-500 inline-block"></span>
-トレーニング履歴
-<span id="total-records-badge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0件</span>
-</div>
-<input type="search" id="search-input" placeholder="トレ名・メモ・日付で検索"
-class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-800 focus:border-brand-500 outline-none text-sm">
-<div id="logs-container" class="space-y-4"></div>
-</section>
-</main>
-<script src="app.js?v=4"></script>
-</body>
-</html>
+fillWeights();
+renderRows();
+}
+function numberInput(value, label, decimal, hint, onInput) {
+const i = el('input', 'rounded-lg bg-white dark:bg-darkinput border border-transparent focus:border-brand-500 outline-none text-center font-bold text-sm');
+i.style.cssText = 'width:100%;min-width:0;height:40px;padding:0 2px;box-sizing:border-box';
+i.type = 'number'; i.min = '0'; i.step = decimal ? 'any' : '1';
+i.inputMode = decimal ? 'decimal' : 'numeric';
+i.setAttribute('aria-label', label);
+i.value = value;
+i.placeholder = hint ?? '';
+i.oninput = () => { onInput(i.value); updateVolume(); };
+return i;
+}
+// 1セットは必ず横1行
+function line() {
+const n = el('div', '');
+n.style.cssText = `display:grid;align-items:center;gap:3px;grid-template-columns:22px repeat(${MODES[mode].slots * 2}, minmax(0, 1fr)) 20px`;
+return n;
+}
+function renderRows() {
+const box = $('sets-rows-container');
+box.replaceChildren();
+const multi = MODES[mode].slots > 1;
+const head = line();
+head.appendChild(el('span', ''));
+['重量', 'レップ'].forEach(kind => slotList().forEach(i => {
+const t = el('span', 'text-[10px] font-bold text-slate-400 text-center', kind === '重量' ? '重' + (multi ? i + 1 : '量') : (multi ? '回' + (i + 1) : 'レップ'));
+t.style.whiteSpace = 'nowrap';
+head.appendChild(t);
+}));
+box.appendChild(head);
+rows.forEach((row, n) => {
+const card = line();
+card.className = 'set-line';
+card.appendChild(el('span', 'text-xs font-extrabold text-slate-500 text-center', String(n + 1)));
+slotList().forEach(i => card.appendChild(numberInput(row.weights[i], `セット${n + 1} トレ${i + 1} 重量kg`, true,
+previous(i)?.sets[n]?.weight, v => { row.weights[i] = v; row.auto[i] = false; })));
+slotList().forEach(i => card.appendChild(numberInput(row.reps[i], `セット${n + 1} レップ${i + 1}`, false,
+previous(i)?.sets[n]?.reps, v => row.reps[i] = v)));
+const del = el('button', 'text-slate-400 hover:text-rose-500', rows.length > 1 ? '✕' : '');
+del.type = 'button';
+del.disabled = rows.length <= 1;
+del.setAttribute('aria-label', 'セット' + (n + 1) + 'を削除');
+del.onclick = () => { rows.splice(n, 1); manualCount = true; renderRows(); };
+card.appendChild(del);
+box.appendChild(card);
+});
+updateVolume();
+updatePrevious();
+}
+function updatePrevious() {
+const lines = [];
+slotList().forEach(i => {
+const prev = previous(i);
+if (!prev) return;
+lines.push(`${names[i].trim()}（前回 ${prev.date}）`);
+prev.sets.forEach((x, n) => lines.push(`  セット${n + 1}:  ${x.weight === '' ? '-' : x.weight} kg × ${x.reps === '' ? '-' : x.reps} 回`));
+});
+$('prev-record').classList.toggle('hidden', !lines.length);
+$('prev-record').textContent = lines.join('\n');
+}
+function renderNames() {
+const multi = MODES[mode].slots > 1;
+$('exercise-inputs').replaceChildren(...slotList().map(i => {
+const input = el('input', 'w-full px-3.5 py-3 rounded-xl bg-slate-100 dark:bg-darkinput border border-transparent focus:border-brand-500 outline-none text-sm font-bold');
+input.type = 'text'; input.id = 'exercise-' + i;
+input.setAttribute('list', 'exercise-datalist');
+input.autocomplete = 'off';
+input.placeholder = multi ? `トレ${i + 1}の名前` : 'トレ名';
+input.setAttribute('aria-label', input.placeholder);
+input.value = names[i];
+input.onfocus = () => target = i;
+input.oninput = () => { names[i] = input.value; applyPrevious(i); };
+return input;
+}));
+}
+function setMode(next) {
+mode = next;
+target = 0;
+document.querySelectorAll('.mode-btn').forEach(b => {
+const on = b.dataset.mode === mode;
+b.className = 'mode-btn py-2.5 px-2 rounded-lg text-xs sm:text-sm font-extrabold transition ' + (on
+? 'bg-white dark:bg-darkcard text-brand-600 dark:text-brand-400 shadow-sm'
+: 'text-slate-500 dark:text-slate-400');
+});
+$('mode-helper-text').textContent = `トレ名 ${MODES[mode].slots}つ（${MODES[mode].label}）`;
+if (!rows.length) rows = [blankRow()];
+fillWeights();
+renderNames();
+renderRows();
+}
+function fill(r) {
+names = [0, 1, 2].map(i => r.exercises[i] || '');
+rows = r.sets.map(x => ({ weights: [0, 1, 2].map(i => x.weights[i] ?? ''), reps: [0, 1, 2].map(i => x.reps[i] ?? ''), auto: [false, false, false] }));
+setMode(r.mode);
+}
+function resetForm(keepDate) {
+editingId = null;
+if (!keepDate) $('input-date').value = today();
+$('input-memo').value = '';
+names = ['', '', ''];
+rows = [];
+manualCount = false;
+$('workout-form').querySelector('[type=submit] span').textContent = '記録を追加';
+setMode('single');
+}
+$('workout-form').onsubmit = e => {
+e.preventDefault();
+if (slotList().some(i => !names[i].trim())) return toast('トレ名をすべて入力してください', true);
+const old = records.find(r => r.id === editingId);
+const record = normalize({ id: old?.id, createdAt: old?.createdAt, date: $('input-date').value,
+mode, exercises: names, sets: currentSets(), memo: $('input-memo').value.trim() });
+if (!record) return toast('日付とトレ名を入力してください', true);
+const next = old ? records.map(r => r.id === old.id ? record : r) : [...records, record];
+if (!save(next)) return;
+toast(old ? '記録を更新しました' : '記録を追加しました');
+resetForm(true);
+render();
+};
+document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$('append-set-row-btn').onclick = () => {
+if (rows.length >= MAX_SETS) return;
+rows.push(blankRow()); manualCount = true; fillWeights(); renderRows();
+};
+$('today-date-btn').onclick = () => $('input-date').value = today();
+$('reset-form-btn').onclick = () => resetForm(false);
+const title = r => r.exercises.filter(Boolean).join(' ＋ ');
+const detail = (r, x) => r.exercises.map((name, i) =>
+`${r.exercises.length > 1 ? (name || 'トレ' + (i + 1)) + ' ' : ''}${x.weights[i] === '' ? '-' : x.weights[i]} kg × ${x.reps[i] === '' ? '-' : x.reps[i]} 回`);
+// ---------- 履歴 ----------
+function render() {
+const sorted = newest(records);
+const known = [...new Set(sorted.flatMap(r => r.exercises).filter(Boolean))];
+$('header-today-vol').textContent = records.filter(r => r.date === today())
+.reduce((a, r) => a + volume(r.sets), 0).toLocaleString();
+$('header-total-days').textContent = new Set(records.map(r => r.date)).size;
+$('total-records-badge').textContent = records.length + '件';
+$('exercise-datalist').replaceChildren(...known.map(n => { const o = el('option'); o.value = n; return o; }));
+const chips = known.slice(0, 20).map(n => {
+const b = el('button', 'shrink-0 px-3 py-1.5 rounded-full text-xs font-bold bg-white dark:bg-darkinput border border-slate-200 dark:border-slate-700', n);
+b.type = 'button';
+b.onclick = () => {
+names[target] = n; $('exercise-' + target).value = n; applyPrevious(target);
+target = (target + 1) % MODES[mode].slots;
+};
+return b;
+});
+$('history-chips').replaceChildren(...(chips.length ? chips : [el('span', 'text-xs text-slate-400 py-1', '記録すると、ここに履歴が並びます')]));
+const q = $('search-input').value.trim().toLowerCase();
+const shown = sorted.filter(r => !q || `${r.date} ${title(r)} ${r.memo}`.toLowerCase().includes(q));
+const box = $('logs-container');
+box.replaceChildren();
+if (!shown.length) box.appendChild(el('p', 'text-center text-sm text-slate-400 py-10', q ? '該当する記録がありません' : 'まだ記録がありません'));
+let date = '', group;
+shown.forEach(r => {
+if (r.date !== date) {
+date = r.date;
+group = el('div', 'space-y-2');
+const total = shown.filter(x => x.date === date).reduce((a, x) => a + volume(x.sets), 0);
+group.appendChild(el('h3', 'text-xs font-extrabold text-slate-500 px-1', `${date}　合計 ${total.toLocaleString()} kg`));
+box.appendChild(group);
+}
+const card = el('article', 'rounded-2xl p-4 bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-800');
+const head = el('div', 'flex items-start justify-between gap-2');
+const heading = el('div', 'min-w-0');
+heading.appendChild(el('p', 'font-extrabold break-words', title(r)));
+heading.appendChild(el('p', 'text-[11px] font-bold text-brand-500', `${MODES[r.mode].label}・${r.sets.length}セット・${volume(r.sets).toLocaleString()} kg`));
+const actions = el('div', 'flex gap-1 shrink-0');
+const edit = el('button', 'px-2 py-1 text-xs font-bold text-slate-400 hover:text-brand-500', '編集');
+const del = el('button', 'px-2 py-1 text-xs font-bold text-slate-400 hover:text-rose-500', '削除');
+edit.type = del.type = 'button';
+edit.onclick = () => {
+editingId = r.id;
+$('input-date').value = r.date;
+$('input-memo').value = r.memo;
+fill(r);
+$('workout-form').querySelector('[type=submit] span').textContent = '記録を更新';
+window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+del.onclick = () => ask('記録の削除', `${r.date}「${title(r)}」を削除しますか？`, () => {
+if (!save(records.filter(x => x.id !== r.id))) return;
+if (editingId === r.id) resetForm(false);
+render(); renderRows(); toast('削除しました');
+});
+actions.append(edit, del);
+head.append(heading, actions);
+card.appendChild(head);
+r.sets.forEach((x, i) => card.appendChild(el('p', 'text-sm mt-1 whitespace-pre-line text-slate-600 dark:text-slate-300',
+`セット${i + 1}\n  ${detail(r, x).join('\n  ')}`)));
+if (r.memo) card.appendChild(el('p', 'text-xs mt-2 text-slate-400 break-words', r.memo));
+group.appendChild(card);
+});
+}
+$('search-input').oninput = render;
+// ---------- ツール ----------
+$('toggle-tools-btn').onclick = () => $('tools-panel').classList.toggle('hidden');
+function download(name, text, type) {
+const a = el('a');
+a.href = URL.createObjectURL(new Blob([text], { type }));
+a.download = name;
+document.body.appendChild(a); a.click(); a.remove();
+setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function toText() {
+const sorted = newest(records);
+const dates = [...new Set(sorted.map(r => r.date))];
+const kg = list => list.reduce((a, r) => a + volume(r.sets), 0).toLocaleString();
+const out = ['筋トレ記録', `出力日: ${today()}`, `記録: ${records.length}件 / ${dates.length}日 / 総負荷量 ${kg(records)} kg`];
+dates.forEach(date => {
+const day = sorted.filter(r => r.date === date).reverse(); // 同じ日は記録した順
+const w = '日月火水木金土'[new Date(date + 'T00:00:00').getDay()];
+out.push('', '==============================', `${date}（${w}）  合計 ${kg(day)} kg`, '==============================');
+day.forEach(r => {
+out.push('', `■ ${title(r)}［${MODES[r.mode].label}］`);
+r.sets.forEach((x, i) => out.push(`  セット${i + 1}`, ...detail(r, x).map(t => '    ' + t)));
+if (r.sets.length) out.push(`  負荷量: ${volume(r.sets).toLocaleString()} kg`);
+if (r.memo) out.push(`  メモ: ${r.memo}`);
+});
+});
+return out.join('\r\n') + '\r\n';
+}
+$('export-txt-btn').onclick = () => {
+if (!records.length) return toast('出力する記録がありません', true);
+download(`workout-${today()}.txt`, '﻿' + toText(), 'text/plain;charset=utf-8');
+};
+$('export-json-btn').onclick = () => download(`workout-${today()}.json`, JSON.stringify(records, null, 2), 'application/json');
+$('export-csv-btn').onclick = () => {
+const cell = v => {
+let s = String(v);
+if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // 表計算ソフトで数式扱いされるのを防ぐ
+return '"' + s.replace(/"/g, '""') + '"';
+};
+const lines = [['日付', '方式', 'セット', 'トレ名1', '重量kg1', 'レップ1', 'トレ名2', '重量kg2', 'レップ2', 'トレ名3', '重量kg3', 'レップ3', 'メモ']];
+newest(records).forEach(r => (r.sets.length ? r.sets : [null]).forEach((x, n) => lines.push(
+[r.date, MODES[r.mode].label, x ? n + 1 : '',
+...[0, 1, 2].flatMap(i => [r.exercises[i] ?? '', x?.weights[i] ?? '', x?.reps[i] ?? '']), r.memo])));
+download(`workout-${today()}.csv`, '﻿' + lines.map(l => l.map(cell).join(',')).join('\r\n'), 'text/csv');
+};
+$('import-json-input').onchange = async e => {
+const file = e.target.files[0];
+e.target.value = '';
+if (!file) return;
+try {
+const data = JSON.parse(await file.text());
+const incoming = Array.isArray(data) ? data.map(normalize).filter(Boolean) : [];
+if (!incoming.length) return toast('読み込める記録がありません', true);
+ask('JSON読込', `${incoming.length}件を読み込みます（同じIDの記録は上書き）。`, () => {
+const map = new Map(records.map(r => [r.id, r]));
+incoming.forEach(r => map.set(r.id, r));
+if (save([...map.values()])) { render(); renderRows(); toast('読み込みました'); }
+});
+} catch (err) { toast('JSONファイルを読み込めませんでした', true); }
+};
+$('clear-all-btn').onclick = () => ask('全削除', 'すべての記録を削除します。元に戻せません。', () => {
+if (save([])) { resetForm(false); render(); toast('全て削除しました'); }
+});
+function applyTheme(dark) {
+document.documentElement.classList.toggle('dark', dark);
+$('theme-icon').className = 'fa-solid ' + (dark ? 'fa-sun' : 'fa-moon');
+}
+let dark = true;
+try { dark = localStorage.getItem(KEY + '-theme') !== 'light'; } catch (e) {}
+applyTheme(dark);
+$('theme-toggle').onclick = () => {
+dark = !dark; applyTheme(dark);
+try { localStorage.setItem(KEY + '-theme', dark ? 'dark' : 'light'); } catch (e) {}
+};
+resetForm(false);
+render();
+})();
