@@ -112,39 +112,48 @@ fillWeights();
 renderRows();
 }
 function numberInput(value, label, decimal, hint, onInput) {
-const wrap = el('label', 'block min-w-0');
-wrap.appendChild(el('span', 'block text-[10px] font-bold text-slate-400 truncate', label));
-const i = el('input', 'w-full min-w-0 h-10 px-2 rounded-lg bg-white dark:bg-darkinput border border-transparent focus:border-brand-500 outline-none text-center font-bold text-sm');
+const i = el('input', 'rounded-lg bg-white dark:bg-darkinput border border-transparent focus:border-brand-500 outline-none text-center font-bold text-sm');
+i.style.cssText = 'width:100%;min-width:0;height:40px;padding:0 2px;box-sizing:border-box';
 i.type = 'number'; i.min = '0'; i.step = decimal ? 'any' : '1';
 i.inputMode = decimal ? 'decimal' : 'numeric';
+i.setAttribute('aria-label', label);
 i.value = value;
-if (hint !== undefined && hint !== '') i.placeholder = '前回' + hint;
+i.placeholder = hint ?? '';
 i.oninput = () => { onInput(i.value); updateVolume(); };
-wrap.appendChild(i);
-return wrap;
+return i;
+}
+// 1セットは必ず横1行
+function line() {
+const n = el('div', '');
+n.style.cssText = `display:grid;align-items:center;gap:3px;grid-template-columns:22px repeat(${MODES[mode].slots * 2}, minmax(0, 1fr)) 20px`;
+return n;
 }
 function renderRows() {
 const box = $('sets-rows-container');
 box.replaceChildren();
 const multi = MODES[mode].slots > 1;
+const head = line();
+head.appendChild(el('span', ''));
+['重量', 'レップ'].forEach(kind => slotList().forEach(i => {
+const t = el('span', 'text-[10px] font-bold text-slate-400 text-center', kind === '重量' ? '重' + (multi ? i + 1 : '量') : (multi ? '回' + (i + 1) : 'レップ'));
+t.style.whiteSpace = 'nowrap';
+head.appendChild(t);
+}));
+box.appendChild(head);
 rows.forEach((row, n) => {
-const card = el('div', 'p-2 rounded-xl bg-slate-100 dark:bg-slate-900/70');
-const head = el('div', 'flex items-center justify-between mb-1');
-head.appendChild(el('span', 'text-xs font-extrabold text-slate-500', 'セット' + (n + 1)));
-if (rows.length > 1) {
-const del = el('button', 'w-7 h-6 text-slate-400 hover:text-rose-500', '✕');
+const card = line();
+card.className = 'set-line';
+card.appendChild(el('span', 'text-xs font-extrabold text-slate-500 text-center', String(n + 1)));
+slotList().forEach(i => card.appendChild(numberInput(row.weights[i], `セット${n + 1} トレ${i + 1} 重量kg`, true,
+previous(i)?.sets[n]?.weight, v => { row.weights[i] = v; row.auto[i] = false; })));
+slotList().forEach(i => card.appendChild(numberInput(row.reps[i], `セット${n + 1} レップ${i + 1}`, false,
+previous(i)?.sets[n]?.reps, v => row.reps[i] = v)));
+const del = el('button', 'text-slate-400 hover:text-rose-500', rows.length > 1 ? '✕' : '');
 del.type = 'button';
+del.disabled = rows.length <= 1;
 del.setAttribute('aria-label', 'セット' + (n + 1) + 'を削除');
 del.onclick = () => { rows.splice(n, 1); manualCount = true; renderRows(); };
-head.appendChild(del);
-}
-const grid = el('div', 'grid gap-1.5');
-grid.style.gridTemplateColumns = `repeat(${multi ? MODES[mode].slots : 2}, minmax(0, 1fr))`;
-slotList().forEach(i => grid.appendChild(numberInput(row.weights[i], multi ? `トレ${i + 1} 重量(kg)` : '重量(kg)', true,
-previous(i)?.sets[n]?.weight, v => { row.weights[i] = v; row.auto[i] = false; })));
-slotList().forEach(i => grid.appendChild(numberInput(row.reps[i], multi ? 'レップ' + (i + 1) : 'レップ', false,
-previous(i)?.sets[n]?.reps, v => row.reps[i] = v)));
-card.append(head, grid);
+card.appendChild(del);
 box.appendChild(card);
 });
 updateVolume();
